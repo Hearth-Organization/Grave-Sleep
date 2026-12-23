@@ -1,0 +1,22 @@
+[package]
+name = "gravesleep"
+version = "0.0.0"  # the owner picks version numbers
+description = "Gravesleep: England, 1347. A knight who is one of the dead every time he sleeps. In Hearth Engine."
+edition = "2021"
+publish = false
+
+[dependencies]
+# Hearth Engine's Rust parts, cloned beside this repo (../hearth-engine)
+hearth-game = { path = "../hearth-engine/hearth-rust/hearth-game" }
+hearth-render = { path = "../hearth-engine/hearth-rust/hearth-render" }
+glam = { version = "0.34", features = ["serde"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+[profile.dev]
+opt-level = 2
