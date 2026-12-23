@@ -136,7 +136,8 @@ fn frame(p: &mut Parts, f: Mat4, len: f32, h: f32, bays: i32, door: i32, seed: i
 
 /// An unglazed window: a dark opening with a mullion, a frame and plank shutters standing open or shut.
 fn window(p: &mut Parts, f: Mat4, w: f32, h: f32, seed: i32) {
-    p.cube(Mat::Dark, f * at(0.0, 0.0, 0.0), Vec3::new(w, 0.05, h));
+    let home = rand2(seed, 11, 46) < 0.45;
+    p.cube(if home { Mat::Lit } else { Mat::Dark }, f * at(0.0, 0.0, 0.0), Vec3::new(w, 0.05, h));
     p.beam(Mat::Timber, f * at(0.0, -0.03, 0.0), Vec3::new(0.05, 0.07, h));
     for s in [-1.0f32, 1.0] {
         p.beam(Mat::Timber, f * at(s * (w * 0.5 + 0.035), -0.03, 0.0), Vec3::new(0.08, 0.12, h + 0.14));

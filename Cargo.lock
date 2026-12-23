@@ -1322,12 +1322,18 @@ dependencies = [
 name = "gravesleep"
 version = "0.0.0"
 dependencies = [
+ "egui",
  "glam 0.34.4",
+ "hearth-audio",
  "hearth-game",
+ "hearth-physics",
  "hearth-render",
+ "hearth-world",
  "image",
+ "kira",
  "serde",
  "serde_json",
+ "winit",
 ]
 
 [[package]]

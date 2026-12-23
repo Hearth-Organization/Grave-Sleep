@@ -69,6 +69,7 @@ impl Look {
             Mat::Blue => cloth([0.03, 0.06, 0.17]),
             Mat::Linen => cloth([0.52, 0.46, 0.35]),
             Mat::Clay => plain([0.24, 0.10, 0.055], 0.7, 0.0),
+            Mat::Lit => plain([0.012, 0.010, 0.008], 1.0, 0.0),
             Mat::Ember => Material { emissive: [6.0, 1.5, 0.2], ..plain([0.1, 0.03, 0.01], 1.0, 0.0) },
         }
     }

@@ -1,14 +1,13 @@
-//! Takes pictures of the barony: `gravesleep_view <folder> [view,view...]`, SIZE=WxH (default 1600x900).
+//! Takes pictures of the barony: `gravesleep_view <folder> [view,view...]`, SIZE=WxH (default 1600x900), HOUR=0..24 (default 14.6).
 //! Views stand at a place's ground and look at another; see VIEWS.
 
 use glam::{Vec2, Vec3};
-use gravesleep::land::CASTLE;
 use gravesleep::world::World;
 use hearth_render::*;
 
 /// Name, where from (x, y, height over the ground), what at (x, y, height over the ground), field of view.
 const VIEWS: &[(&str, [f32; 3], [f32; 3], f32)] = &[
-    ("castle", [-6.0, 122.0, 3.0], [-104.0, 82.0, 9.0], 58.0),
+    ("castle", [2.0, 41.0, 2.2], [-104.0, 82.0, 9.0], 58.0),
     ("castle_air", [-10.0, -30.0, 48.0], [-112.0, 82.0, 4.0], 50.0),
     ("ward", [-86.0, 60.0, 1.7], [-128.0, 92.0, 6.0], 72.0),
     ("street", [-27.0, 67.0, 1.7], [4.0, 38.0, 9.0], 60.0),
@@ -31,7 +30,7 @@ fn main() {
     let tris: usize = world.castle.parts.meshes.values().map(|m| m.indices.len() / 3).sum();
     println!("built in {:.0} s; the castle is {tris} triangles", t0.elapsed().as_secs_f32());
 
-    let sun = Vec3::new(0.52, 0.62, -0.46).normalize();
+    let hour = std::env::var("HOUR").ok().and_then(|v| v.parse().ok()).unwrap_or(14.6);
     for (name, eye, look, fov) in VIEWS {
         if wanted.as_ref().is_some_and(|l| !l.split(',').any(|n| n == *name)) {
             continue;
@@ -42,25 +41,9 @@ fn main() {
         let tufts = world.grass(&mut r, Vec2::new(eye.x, eye.y), 42.0).expect("grass");
         let set = tufts.set;
         instanced.push(tufts);
-        let fires = world.castle.fires.iter().filter(|f| f.1 > 0.0).map(|(p, s)| PointLight { position: *p + CASTLE.extend(world.land.castle_h) + Vec3::Z * 0.5, color: [1.0, 0.5, 0.18], intensity: 14.0 * s, range: 11.0, spot: None, shadows: false, size: 0.0, along: Vec3::ZERO, across: Vec3::ZERO }).collect();
-        let scene = Scene {
-            camera: Camera { eye, target, up: Vec3::Z, fov: *fov, near: 0.1, far: 16_000.0 },
-            sun: Some(Sun { direction: sun, color: [1.0, 0.86, 0.68], intensity: 2.9 }),
-            sky: Some(Sky { physical: true, clouds: 0.55, ground: [0.10, 0.10, 0.07], ..Sky::default() }),
-            fog: Some(Fog { color: [0.55, 0.60, 0.66], density: 0.00055, height_falloff: 0.004, base_height: 0.0, max: 0.94, sun_glow: 0.6 }),
-            shadows: true,
-            shadow_cascades: true,
-            ray_tracing: false,
-            exposure: 1.35,
-            objects: world.objects.clone(),
-            lights: fires,
-            instanced,
-            water: world.water.clone(),
-            wind: Vec3::new(3.0, 1.0, 0.0),
-            time: 40.0,
-            post: Post { ao: 1.0, bloom: 0.05, saturation: 0.94, contrast: 1.04, vignette: 0.12, reflections: 0.4, bounce: 1.0, ..Post::default() },
-            ..Scene::default()
-        };
+        let mut scene = world.scene(Camera { eye, target, up: Vec3::Z, fov: *fov, near: 0.1, far: 16_000.0 });
+        scene.instanced = instanced;
+        gravesleep::hour::light(&mut scene, hour, &world.lamps());
         // wait for the ground's sharp pages
         let (mut last, mut same) = (usize::MAX, 0);
         for _ in 0..3000 {

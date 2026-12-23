@@ -8,18 +8,21 @@ use crate::mesh::{Mat, Parts};
 use crate::nature::{self, DEAD};
 use crate::places::{self, Place};
 use glam::{Mat4, Vec2, Vec3};
-use hearth_render::{vt::VtArea, Instanced, Material, MeshData, Object, Renderer, Vertex, Water};
+use hearth_render::{vt::VtArea, Camera, Instanced, InstancesId, Material, MeshData, Object, Post, Renderer, Scene, Vertex, Water};
 use std::path::Path;
 use std::sync::Arc;
 
 pub struct World {
     pub land: Arc<Land>,
     pub castle: Castle,
-    pub places: Vec<Place>,
+    pub places: Arc<Vec<Place>>,
+    /// Every tree's kind and place.
+    pub trees: Vec<(usize, Mat4)>,
     pub objects: Vec<Object>,
     pub woods: Vec<Instanced>,
     pub water: Vec<Water>,
     pub tuft: hearth_render::MeshId,
+    windows: Vec<usize>,
     pub look: Look,
 }
 
@@ -30,7 +33,7 @@ impl World {
     pub fn new(r: &mut Renderer, textures: &Path) -> Result<World, String> {
         let land = Arc::new(Land::new());
         let look = Look::load(r, textures);
-        let mut objects = Vec::new();
+        let (mut objects, mut windows) = (Vec::new(), Vec::new());
 
         let ground = Arc::new(Ground::new(land.clone(), textures));
         r.set_virtual_texture(ground.clone(), VtArea { min: Vec2::splat(-HALF), size: Vec2::splat(HALF * 2.0) });
@@ -52,10 +55,10 @@ impl World {
 
         let castle = castle::build();
         let home = Mat4::from_translation(CASTLE.extend(land.castle_h));
-        put(r, &look, &castle.parts, home, &mut objects)?;
-        let places = vec![places::ashford(&land), places::millbrook(&land), places::hamlets(&land)];
-        for p in &places {
-            put(r, &look, &p.parts, Mat4::IDENTITY, &mut objects)?;
+        put(r, &look, &castle.parts, home, &mut objects, &mut windows)?;
+        let places = Arc::new(vec![places::ashford(&land), places::millbrook(&land), places::hamlets(&land)]);
+        for p in places.iter() {
+            put(r, &look, &p.parts, Mat4::IDENTITY, &mut objects, &mut windows)?;
         }
         flags(r, &look, &castle, home, &mut objects)?;
 
@@ -82,20 +85,28 @@ impl World {
         }
         let tuft = r.add_mesh(&nature::tuft())?;
         let water = waters(&land);
-        Ok(World { land, castle, places, objects, woods, water, tuft, look })
+        Ok(World { land, castle, places, trees: spots, objects, woods, water, tuft, windows, look })
     }
 
     /// Grass round the eye, for one picture or until the player has walked on.
     pub fn grass(&self, r: &mut Renderer, eye: Vec2, reach: f32) -> Result<Instanced, String> {
         let all: Vec<&Place> = self.places.iter().collect();
         let set = r.add_instances(&nature::grass(&self.land, &all, eye, reach))?;
+        Ok(self.tufts(set, reach))
+    }
+
+    /// A set of tufts as something to draw.
+    pub fn tufts(&self, set: InstancesId, reach: f32) -> Instanced {
         let material = Material { color: [0.135, 0.158, 0.048, 1.0], roughness: 0.95, double_sided: true, no_shadow: true, sway: 0.02, through: 0.5, ..Material::default() };
-        Ok(Instanced { mesh: self.tuft, material, set, max_distance: reach, min_distance: 0.0, crowd: None })
+        Instanced { mesh: self.tuft, material, set, max_distance: reach, min_distance: 0.0, crowd: None }
     }
 }
 
-fn put(r: &mut Renderer, look: &Look, p: &Parts, at: Mat4, out: &mut Vec<Object>) -> Result<(), String> {
+fn put(r: &mut Renderer, look: &Look, p: &Parts, at: Mat4, out: &mut Vec<Object>, windows: &mut Vec<usize>) -> Result<(), String> {
     for (m, d) in &p.meshes {
+        if *m == Mat::Lit {
+            windows.push(out.len());
+        }
         out.push(Object { mesh: r.add_mesh(d)?, transform: at, material: look.of(*m) });
     }
     Ok(())
@@ -136,7 +147,7 @@ fn flags(r: &mut Renderer, look: &Look, c: &Castle, home: Mat4, out: &mut Vec<Ob
         }
         out.push(Object { mesh: r.add_mesh(&m)?, transform: home, material: Material { color: [1.0; 4], texture: Some(arms), ..look.of(Mat::Red) } });
     }
-    put(r, look, &poles, home, out)
+    put(r, look, &poles, home, out, &mut Vec::new())
 }
 
 /// The land out to `half` metres as square tiles at `step` metres, leaving out the middle `hole`. Every tile hangs a
@@ -214,4 +225,76 @@ fn waters(land: &Land) -> Vec<Water> {
     let along = closest_on(MARSH, &RIVER).2;
     out.push(Water { center: MARSH.extend(land.river_level(along) + 0.32), size: [MARSH_RADIUS * 2.0; 2], ripples: 0.15, ..still });
     out
+}
+
+impl World {
+    /// The castle's fires in the world: place and size.
+    pub fn fires(&self) -> Vec<(Vec3, f32)> {
+        self.castle.fires.iter().filter(|f| f.1 > 0.0).map(|(p, s)| (*p + CASTLE.extend(self.land.castle_h) + Vec3::Z * 0.4, *s)).collect()
+    }
+
+    /// What's lit after dark.
+    pub fn lamps(&self) -> crate::hour::Lamps {
+        crate::hour::Lamps { fires: self.fires(), windows: self.windows.clone() }
+    }
+
+    /// Everything to draw, before the hour lights it.
+    pub fn scene(&self, camera: Camera) -> Scene {
+        Scene {
+            camera,
+            shadows: true,
+            shadow_cascades: true,
+            ray_tracing: false,
+            objects: self.objects.clone(),
+            instanced: self.woods.clone(),
+            water: self.water.clone(),
+            wind: Vec3::new(3.0, 1.0, 0.0),
+            time: 40.0,
+            post: Post { ao: 1.0, bloom: 0.05, saturation: 0.94, contrast: 1.04, vignette: 0.12, reflections: 0.4, bounce: 1.0, ..Post::default() },
+            ..Scene::default()
+        }
+    }
+
+    /// What can't be walked through: the ground, and every wall, beam and barrel.
+    pub fn solids(&self) -> (Vec<Vec3>, Vec<[u32; 3]>) {
+        let (mut v, mut t) = (Vec::new(), Vec::new());
+        let home = Mat4::from_translation(CASTLE.extend(self.land.castle_h));
+        let all = self.castle.parts.solids.iter().map(|s| (home * s.0, s.1)).chain(self.places.iter().flat_map(|p| p.parts.solids.iter().copied()));
+        for (m, h) in all {
+            let first = v.len() as u32;
+            for k in 0..8 {
+                let s = Vec3::new(if k & 1 == 0 { -1.0 } else { 1.0 }, if k & 2 == 0 { -1.0 } else { 1.0 }, if k & 4 == 0 { -1.0 } else { 1.0 });
+                v.push(m.transform_point3(s * h));
+            }
+            for q in [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]] {
+                t.push([first + q[0], first + q[1], first + q[2]]);
+                t.push([first + q[0], first + q[2], first + q[3]]);
+            }
+        }
+        (v, t)
+    }
+
+    /// The ground as a grid of triangles: `step` metres out to `half`, without the middle `hole`.
+    pub fn floor(&self, half: f32, step: f32, hole: f32) -> (Vec<Vec3>, Vec<[u32; 3]>) {
+        let n = (half * 2.0 / step) as u32;
+        let mut v = Vec::with_capacity(((n + 1) * (n + 1)) as usize);
+        for j in 0..=n {
+            for i in 0..=n {
+                let (x, y) = (-half + i as f32 * step, -half + j as f32 * step);
+                v.push(Vec3::new(x, y, if x.abs() < hole - step * 2.0 && y.abs() < hole - step * 2.0 { 0.0 } else { self.land.height(x, y) }));
+            }
+        }
+        let mut t = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                let (x, y) = (-half + (i as f32 + 0.5) * step, -half + (j as f32 + 0.5) * step);
+                if x.abs() + step * 0.5 <= hole && y.abs() + step * 0.5 <= hole {
+                    continue;
+                }
+                let a = j * (n + 1) + i;
+                t.extend([[a, a + 1, a + n + 1], [a + 1, a + n + 2, a + n + 1]]);
+            }
+        }
+        (v, t)
+    }
 }

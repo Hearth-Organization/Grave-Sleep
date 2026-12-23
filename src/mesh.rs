@@ -33,6 +33,8 @@ pub enum Mat {
     Ember,
     Clay,
     Mud,
+    /// A window with a candle or fire behind it after dark.
+    Lit,
 }
 
 impl Mat {

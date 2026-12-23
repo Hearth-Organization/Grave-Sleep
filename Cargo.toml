@@ -4,11 +4,18 @@ version = "0.0.0"  # the owner picks version numbers
 description = "Gravesleep: England, 1347. A knight who is one of the dead every time he sleeps. In Hearth Engine."
 edition = "2021"
 publish = false
+default-run = "gravesleep"
 
 [dependencies]
 # Hearth Engine's Rust parts, cloned beside this repo (../hearth-engine)
 hearth-game = { path = "../hearth-engine/hearth-rust/hearth-game" }
 hearth-render = { path = "../hearth-engine/hearth-rust/hearth-render" }
+hearth-world = { path = "../hearth-engine/hearth-rust/hearth-world" }
+hearth-physics = { path = "../hearth-engine/hearth-rust/hearth-physics" }
+hearth-audio = { path = "../hearth-engine/hearth-rust/hearth-audio" }
+kira = { version = "0.12", default-features = false, features = ["cpal"] }
+egui = { version = "0.37", features = ["default_fonts"] }
+winit = "0.30"
 glam = { version = "0.34", features = ["serde"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 serde = { version = "1", features = ["derive"] }

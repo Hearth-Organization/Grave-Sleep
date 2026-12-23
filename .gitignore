@@ -3,3 +3,6 @@
 /textures
 *.png
 *.jpg
+
+# play-test pictures
+/walk

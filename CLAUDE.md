@@ -23,3 +23,13 @@ Hearth Engine's Rust parts. The design, the map and the port's checklist are in 
 Metres, X east, Y north, Z up. `land` the shape of the barony (a function); `ground` its painted picture; `mesh` parts
 by material; `walls`, `houses`, `castle`, `places` the buildings; `nature` trees and grass; `look` materials; `world`
 puts it all on the graphics card; `bin/gravesleep_view` takes pictures (works on lavapipe).
+
+## People
+
+Every person is made with Hearthborn (the owner, Dec 23, 2026): `hearth-charmaker/src/born.rs`, reading `woman.born`
+and `man.born` (not in any repo; how to bake them is in hearth-workspace `anime-game/assets/2026-12-22-body-generator`).
+
+## Playing
+
+`src/play.rs` runs the game (collision, footsteps, grass and ground streamed round him), `src/hour.rs` lights every
+hour, `src/sounds.rs` makes the sounds. After a change run `gravesleep --walk walk`: it must say "walked all the way".
